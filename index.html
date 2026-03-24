@@ -1,0 +1,788 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>다변수 미분가능 시각화</title>
+  <style>
+    :root {
+      --bg: #f7f4eb;
+      --panel: rgba(255, 252, 245, 0.92);
+      --line: #d8cfbf;
+      --text: #1e2430;
+      --muted: #5d6574;
+      --accent: #c95f32;
+      --accent-2: #15616d;
+      --accent-3: #698f3f;
+      --warn: #8f2d56;
+      --shadow: 0 20px 55px rgba(38, 34, 26, 0.12);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: "Noto Sans KR", "Pretendard", "Segoe UI", sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(circle at top left, rgba(230, 193, 112, 0.22), transparent 34%),
+        radial-gradient(circle at bottom right, rgba(21, 97, 109, 0.15), transparent 30%),
+        linear-gradient(160deg, #f6f1e4 0%, #f9f7f1 45%, #eef4f3 100%);
+      min-height: 100vh;
+    }
+
+    .shell {
+      width: min(1400px, calc(100vw - 28px));
+      margin: 18px auto 28px;
+      display: grid;
+      gap: 16px;
+    }
+
+    .hero,
+    .panel {
+      background: var(--panel);
+      border: 1px solid rgba(120, 103, 74, 0.16);
+      border-radius: 22px;
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(8px);
+    }
+
+    .hero {
+      padding: 24px 26px;
+    }
+
+    .hero h1 {
+      margin: 0 0 10px;
+      font-size: clamp(1.8rem, 3.2vw, 3rem);
+      line-height: 1.15;
+      letter-spacing: -0.02em;
+      font-family: "Times New Roman", Georgia, serif;
+    }
+
+    .hero p {
+      margin: 8px 0;
+      color: var(--muted);
+      font-size: 1rem;
+      line-height: 1.7;
+    }
+
+    .formula {
+      margin-top: 14px;
+      padding: 16px 18px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.64);
+      border: 1px solid rgba(120, 103, 74, 0.12);
+      font-family: "Cambria Math", "Times New Roman", serif;
+      font-size: clamp(1rem, 1.5vw, 1.25rem);
+      line-height: 1.7;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 360px minmax(0, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+
+    .panel {
+      padding: 18px;
+    }
+
+    .panel h2 {
+      margin: 0 0 14px;
+      font-size: 1rem;
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .controls {
+      display: grid;
+      gap: 14px;
+    }
+
+    .control {
+      display: grid;
+      gap: 7px;
+    }
+
+    .control label {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.94rem;
+      font-weight: 600;
+    }
+
+    .control span {
+      color: var(--accent-2);
+      font-variant-numeric: tabular-nums;
+    }
+
+    select,
+    input[type="range"] {
+      width: 100%;
+    }
+
+    select {
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      padding: 11px 12px;
+      background: white;
+      font-size: 0.96rem;
+    }
+
+    input[type="range"] {
+      accent-color: var(--accent);
+    }
+
+    .readout {
+      margin-top: 8px;
+      padding: 14px;
+      border-radius: 16px;
+      background: rgba(245, 242, 233, 0.95);
+      border: 1px solid rgba(120, 103, 74, 0.12);
+      display: grid;
+      gap: 8px;
+      font-size: 0.95rem;
+      line-height: 1.55;
+    }
+
+    .readout strong {
+      color: var(--accent-2);
+    }
+
+    .workspace {
+      display: grid;
+      gap: 16px;
+    }
+
+    .canvas-card {
+      display: grid;
+      gap: 10px;
+    }
+
+    .caption {
+      color: var(--muted);
+      line-height: 1.6;
+      font-size: 0.95rem;
+    }
+
+    canvas {
+      width: 100%;
+      display: block;
+      border-radius: 18px;
+      background:
+        radial-gradient(circle at top, rgba(255, 255, 255, 0.95), rgba(246, 242, 234, 0.85)),
+        linear-gradient(180deg, rgba(245, 240, 228, 0.9), rgba(240, 247, 246, 0.9));
+      border: 1px solid rgba(120, 103, 74, 0.15);
+    }
+
+    #mainCanvas {
+      height: 520px;
+    }
+
+    .small-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    .note {
+      padding: 14px 16px;
+      border-radius: 16px;
+      background: rgba(21, 97, 109, 0.08);
+      color: #21454c;
+      line-height: 1.65;
+      font-size: 0.95rem;
+    }
+
+    .warn {
+      color: var(--warn);
+      font-weight: 700;
+    }
+
+    @media (max-width: 1080px) {
+      .layout {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 760px) {
+      .small-grid {
+        grid-template-columns: 1fr;
+      }
+
+      #mainCanvas {
+        height: 400px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <section class="hero">
+      <h1>점 <em>a</em>에서의 미분가능을<br />“두 방향의 절단면 + 하나의 접평면”으로 보기</h1>
+      <p>
+        이 시각화는 이변수 함수 <em>f(x, y)</em>가 점 <em>a = (a<sub>x</sub>, a<sub>y</sub>)</em>에서 미분가능하다는 말을,
+        각 좌표방향 절단면에서의 1차 근사와 하나의 접평면이 서로 일관되게 맞물린다는 관점으로 설명합니다.
+      </p>
+      <div class="formula">
+        Δf = f(a + Δx, a_y + Δy) - f(a_x, a_y)
+        <br />
+        ≈ f_x(a)Δx + f_y(a)Δy
+        <br />
+        즉, 점 <em>a</em> 근처에서 함수는
+        <br />
+        z = f(a) + f_x(a)(x-a_x) + f_y(a)(y-a_y)
+        <br />
+        라는 접평면으로 근사됩니다.
+      </div>
+    </section>
+
+    <div class="layout">
+      <aside class="panel">
+        <h2>Controls</h2>
+        <div class="controls">
+          <div class="control">
+            <label for="functionSelect">함수 선택 <span id="functionLabel"></span></label>
+            <select id="functionSelect"></select>
+          </div>
+
+          <div class="control">
+            <label for="ax">기준점 a의 x좌표 <span id="axValue"></span></label>
+            <input id="ax" type="range" min="-2" max="2" step="0.05" value="0.7" />
+          </div>
+
+          <div class="control">
+            <label for="ay">기준점 a의 y좌표 <span id="ayValue"></span></label>
+            <input id="ay" type="range" min="-2" max="2" step="0.05" value="-0.5" />
+          </div>
+
+          <div class="control">
+            <label for="dx">Δx <span id="dxValue"></span></label>
+            <input id="dx" type="range" min="-1" max="1" step="0.05" value="0.45" />
+          </div>
+
+          <div class="control">
+            <label for="dy">Δy <span id="dyValue"></span></label>
+            <input id="dy" type="range" min="-1" max="1" step="0.05" value="0.3" />
+          </div>
+
+          <div class="control">
+            <label for="planeSize">접평면 패치 크기 <span id="planeSizeValue"></span></label>
+            <input id="planeSize" type="range" min="0.4" max="1.5" step="0.05" value="0.9" />
+          </div>
+        </div>
+
+        <div class="readout" id="readout"></div>
+
+        <div class="note" id="interpretation"></div>
+      </aside>
+
+      <main class="workspace">
+        <section class="panel canvas-card">
+          <h2>3D View</h2>
+          <canvas id="mainCanvas" width="980" height="520"></canvas>
+          <div class="caption">
+            주황색 점은 기준점 <em>a</em>, 붉은 점은 실제 점 <em>a + (Δx, Δy)</em>, 청록색 점은 접평면이 예측한 선형근사점입니다.
+            초록색과 파란색 곡선은 각각 <em>y = a_y</em>, <em>x = a_x</em> 절단면 위의 실제 단면입니다.
+          </div>
+        </section>
+
+        <div class="small-grid">
+          <section class="panel canvas-card">
+            <h2>x-방향 절단면</h2>
+            <canvas id="xSectionCanvas" width="500" height="320"></canvas>
+            <div class="caption">
+              <em>y = a_y</em>를 고정하면 1변수 함수 <em>g(t) = f(t, a_y)</em>가 됩니다.
+              이때 <em>t = a_x</em>에서의 접선 기울기는 <em>f_x(a)</em>입니다.
+            </div>
+          </section>
+
+          <section class="panel canvas-card">
+            <h2>y-방향 절단면</h2>
+            <canvas id="ySectionCanvas" width="500" height="320"></canvas>
+            <div class="caption">
+              <em>x = a_x</em>를 고정하면 1변수 함수 <em>h(s) = f(a_x, s)</em>가 됩니다.
+              이때 <em>s = a_y</em>에서의 접선 기울기는 <em>f_y(a)</em>입니다.
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    const presets = [
+      {
+        id: "paraboloid",
+        label: "f(x, y) = x^2 + y^2",
+        explain: "매끈한 곡면에서 접평면이 잘 작동하는 대표 예시입니다.",
+        fn: (x, y) => x * x + y * y,
+        fx: (x) => 2 * x,
+        fy: (_, y) => 2 * y,
+      },
+      {
+        id: "saddle",
+        label: "f(x, y) = x^2 - y^2",
+        explain: "안장면에서도 각 방향 절단면의 접선이 함께 하나의 접평면을 이룹니다.",
+        fn: (x, y) => x * x - y * y,
+        fx: (x) => 2 * x,
+        fy: (_, y) => -2 * y,
+      },
+      {
+        id: "wave",
+        label: "f(x, y) = sin(x) cos(y)",
+        explain: "곡면이 휘어 있어도, 점 근처에서는 선형적으로 근사됩니다.",
+        fn: (x, y) => Math.sin(x) * Math.cos(y),
+        fx: (x, y) => Math.cos(x) * Math.cos(y),
+        fy: (x, y) => -Math.sin(x) * Math.sin(y),
+      },
+      {
+        id: "ridge",
+        label: "f(x, y) = sqrt(x^2 + y^2)",
+        explain: "원점에서는 뾰족점이 생겨 접평면이 하나로 정해지지 않습니다.",
+        fn: (x, y) => Math.sqrt(x * x + y * y),
+        fx: (x, y) => {
+          const r = Math.sqrt(x * x + y * y);
+          return r < 1e-6 ? NaN : x / r;
+        },
+        fy: (x, y) => {
+          const r = Math.sqrt(x * x + y * y);
+          return r < 1e-6 ? NaN : y / r;
+        },
+      },
+    ];
+
+    const els = {
+      functionSelect: document.getElementById("functionSelect"),
+      functionLabel: document.getElementById("functionLabel"),
+      ax: document.getElementById("ax"),
+      ay: document.getElementById("ay"),
+      dx: document.getElementById("dx"),
+      dy: document.getElementById("dy"),
+      planeSize: document.getElementById("planeSize"),
+      axValue: document.getElementById("axValue"),
+      ayValue: document.getElementById("ayValue"),
+      dxValue: document.getElementById("dxValue"),
+      dyValue: document.getElementById("dyValue"),
+      planeSizeValue: document.getElementById("planeSizeValue"),
+      readout: document.getElementById("readout"),
+      interpretation: document.getElementById("interpretation"),
+      mainCanvas: document.getElementById("mainCanvas"),
+      xSectionCanvas: document.getElementById("xSectionCanvas"),
+      ySectionCanvas: document.getElementById("ySectionCanvas"),
+    };
+
+    presets.forEach((preset, index) => {
+      const option = document.createElement("option");
+      option.value = preset.id;
+      option.textContent = preset.label;
+      if (index === 0) option.selected = true;
+      els.functionSelect.appendChild(option);
+    });
+
+    const fmt = (n) => (Number.isFinite(n) ? (Math.abs(n) < 1e-10 ? "0.000" : n.toFixed(3)) : "정의 안 됨");
+    const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+
+    function currentPreset() {
+      return presets.find((p) => p.id === els.functionSelect.value) || presets[0];
+    }
+
+    function makeProjector(width, height, zRange) {
+      const xScale = Math.min(width, height) * 0.19;
+      const yScale = Math.min(width, height) * 0.105;
+      const zScale = Math.min(width, height) * 0.34 / Math.max(1.4, zRange.max - zRange.min);
+      return (x, y, z) => ({
+        x: width * 0.5 + (x - y) * xScale,
+        y: height * 0.65 + (x + y) * yScale - (z - zRange.min) * zScale,
+      });
+    }
+
+    function computeZRange(fn) {
+      let min = Infinity;
+      let max = -Infinity;
+      for (let x = -2.4; x <= 2.4; x += 0.3) {
+        for (let y = -2.4; y <= 2.4; y += 0.3) {
+          const z = fn(x, y);
+          if (Number.isFinite(z)) {
+            min = Math.min(min, z);
+            max = Math.max(max, z);
+          }
+        }
+      }
+      return { min, max };
+    }
+
+    function drawGridSurface(ctx, fn, project) {
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = "rgba(35, 65, 92, 0.22)";
+      const from = -2.2;
+      const to = 2.2;
+      const step = 0.2;
+
+      for (let y = from; y <= to + 1e-9; y += step) {
+        ctx.beginPath();
+        let started = false;
+        for (let x = from; x <= to + 1e-9; x += step) {
+          const p = project(x, y, fn(x, y));
+          if (!started) {
+            ctx.moveTo(p.x, p.y);
+            started = true;
+          } else {
+            ctx.lineTo(p.x, p.y);
+          }
+        }
+        ctx.stroke();
+      }
+
+      for (let x = from; x <= to + 1e-9; x += step) {
+        ctx.beginPath();
+        let started = false;
+        for (let y = from; y <= to + 1e-9; y += step) {
+          const p = project(x, y, fn(x, y));
+          if (!started) {
+            ctx.moveTo(p.x, p.y);
+            started = true;
+          } else {
+            ctx.lineTo(p.x, p.y);
+          }
+        }
+        ctx.stroke();
+      }
+    }
+
+    function drawAxes3D(ctx, project, zRange) {
+      const axes = [
+        { from: [-2.3, 0, 0], to: [2.3, 0, 0], color: "rgba(201, 95, 50, 0.75)", label: "x" },
+        { from: [0, -2.3, 0], to: [0, 2.3, 0], color: "rgba(21, 97, 109, 0.78)", label: "y" },
+        { from: [0, 0, zRange.min], to: [0, 0, zRange.max], color: "rgba(105, 143, 63, 0.78)", label: "z" },
+      ];
+
+      ctx.font = "16px Segoe UI";
+      axes.forEach((axis) => {
+        const p1 = project(...axis.from);
+        const p2 = project(...axis.to);
+        ctx.strokeStyle = axis.color;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.stroke();
+        ctx.fillStyle = axis.color;
+        ctx.fillText(axis.label, p2.x + 6, p2.y - 6);
+      });
+    }
+
+    function drawPlanePatch(ctx, project, planeFn, center, size) {
+      const steps = 10;
+      ctx.fillStyle = "rgba(21, 97, 109, 0.12)";
+      ctx.strokeStyle = "rgba(21, 97, 109, 0.28)";
+      ctx.lineWidth = 1;
+      for (let i = 0; i < steps; i++) {
+        for (let j = 0; j < steps; j++) {
+          const x0 = center.x - size + (2 * size * i) / steps;
+          const x1 = center.x - size + (2 * size * (i + 1)) / steps;
+          const y0 = center.y - size + (2 * size * j) / steps;
+          const y1 = center.y - size + (2 * size * (j + 1)) / steps;
+          const quad = [
+            project(x0, y0, planeFn(x0, y0)),
+            project(x1, y0, planeFn(x1, y0)),
+            project(x1, y1, planeFn(x1, y1)),
+            project(x0, y1, planeFn(x0, y1)),
+          ];
+          ctx.beginPath();
+          ctx.moveTo(quad[0].x, quad[0].y);
+          for (let k = 1; k < quad.length; k++) ctx.lineTo(quad[k].x, quad[k].y);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+    }
+
+    function drawCurve3D(ctx, sampler, project, color, width = 3) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      let started = false;
+      for (let t = -2.2; t <= 2.2 + 1e-9; t += 0.04) {
+        const point = sampler(t);
+        if (!point) continue;
+        const p = project(point.x, point.y, point.z);
+        if (!started) {
+          ctx.moveTo(p.x, p.y);
+          started = true;
+        } else {
+          ctx.lineTo(p.x, p.y);
+        }
+      }
+      ctx.stroke();
+    }
+
+    function drawPoint(ctx, project, point, fill, label) {
+      const p = project(point.x, point.y, point.z);
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#1e2430";
+      ctx.font = "bold 14px Segoe UI";
+      ctx.fillText(label, p.x + 9, p.y - 8);
+      return p;
+    }
+
+    function drawSegment(ctx, p1, p2, color, dash = []) {
+      ctx.save();
+      ctx.setLineDash(dash);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(p1.x, p1.y);
+      ctx.lineTo(p2.x, p2.y);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawSection(canvas, preset, fixedValue, axis, a, delta) {
+      const ctx = canvas.getContext("2d");
+      const ratio = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      canvas.width = Math.round(rect.width * ratio);
+      canvas.height = Math.round(rect.height * ratio);
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+
+      const width = rect.width;
+      const height = rect.height;
+      ctx.clearRect(0, 0, width, height);
+
+      const pad = { l: 42, r: 16, t: 18, b: 30 };
+      const samples = [];
+      let zMin = Infinity;
+      let zMax = -Infinity;
+
+      for (let t = -2.2; t <= 2.2 + 1e-9; t += 0.04) {
+        const z = axis === "x" ? preset.fn(t, fixedValue) : preset.fn(fixedValue, t);
+        samples.push({ t, z });
+        zMin = Math.min(zMin, z);
+        zMax = Math.max(zMax, z);
+      }
+
+      const zPad = Math.max(0.5, (zMax - zMin) * 0.18);
+      zMin -= zPad;
+      zMax += zPad;
+
+      const mapX = (t) => pad.l + ((t + 2.2) / 4.4) * (width - pad.l - pad.r);
+      const mapY = (z) => height - pad.b - ((z - zMin) / (zMax - zMin || 1)) * (height - pad.t - pad.b);
+
+      ctx.strokeStyle = "rgba(68, 76, 95, 0.18)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(pad.l, mapY(0));
+      ctx.lineTo(width - pad.r, mapY(0));
+      ctx.moveTo(mapX(0), pad.t);
+      ctx.lineTo(mapX(0), height - pad.b);
+      ctx.stroke();
+
+      ctx.strokeStyle = axis === "x" ? "#698f3f" : "#15616d";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      samples.forEach((s, index) => {
+        const x = mapX(s.t);
+        const y = mapY(s.z);
+        if (index === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      const slope = axis === "x" ? preset.fx(a.x, a.y) : preset.fy(a.x, a.y);
+      const z0 = preset.fn(a.x, a.y);
+      const tangent = (t) => z0 + slope * (t - (axis === "x" ? a.x : a.y));
+
+      if (Number.isFinite(slope)) {
+        ctx.strokeStyle = "#c95f32";
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        for (let t = -2.2; t <= 2.2 + 1e-9; t += 0.08) {
+          const x = mapX(t);
+          const y = mapY(tangent(t));
+          if (t === -2.2) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      const centerT = axis === "x" ? a.x : a.y;
+      const movedT = centerT + delta;
+      const actualZ = axis === "x" ? preset.fn(movedT, fixedValue) : preset.fn(fixedValue, movedT);
+      const tangentZ = Number.isFinite(slope) ? tangent(movedT) : NaN;
+
+      const centerPoint = { x: mapX(centerT), y: mapY(z0) };
+      const movedPoint = { x: mapX(movedT), y: mapY(actualZ) };
+
+      ctx.fillStyle = "#c95f32";
+      ctx.beginPath();
+      ctx.arc(centerPoint.x, centerPoint.y, 5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#8f2d56";
+      ctx.beginPath();
+      ctx.arc(movedPoint.x, movedPoint.y, 5, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (Number.isFinite(tangentZ)) {
+        const tangentPoint = { x: mapX(movedT), y: mapY(tangentZ) };
+        ctx.fillStyle = "#15616d";
+        ctx.beginPath();
+        ctx.arc(tangentPoint.x, tangentPoint.y, 5, 0, Math.PI * 2);
+        ctx.fill();
+        drawSegment(ctx, movedPoint, tangentPoint, "rgba(143, 45, 86, 0.55)", [4, 4]);
+      }
+
+      ctx.fillStyle = "#5d6574";
+      ctx.font = "13px Segoe UI";
+      ctx.fillText(axis === "x" ? "x" : "y", width - 12, mapY(0) - 8);
+      ctx.fillText("z", mapX(0) + 8, pad.t + 6);
+    }
+
+    function render() {
+      const preset = currentPreset();
+      const a = { x: parseFloat(els.ax.value), y: parseFloat(els.ay.value) };
+      const delta = { x: parseFloat(els.dx.value), y: parseFloat(els.dy.value) };
+      const planeSize = parseFloat(els.planeSize.value);
+
+      els.functionLabel.textContent = preset.label;
+      els.axValue.textContent = fmt(a.x);
+      els.ayValue.textContent = fmt(a.y);
+      els.dxValue.textContent = fmt(delta.x);
+      els.dyValue.textContent = fmt(delta.y);
+      els.planeSizeValue.textContent = fmt(planeSize);
+
+      const z0 = preset.fn(a.x, a.y);
+      const fx = preset.fx(a.x, a.y);
+      const fy = preset.fy(a.x, a.y);
+      const linearPart = (Number.isFinite(fx) ? fx * delta.x : NaN) + (Number.isFinite(fy) ? fy * delta.y : NaN);
+      const actualIncrement = preset.fn(a.x + delta.x, a.y + delta.y) - z0;
+      const remainder = actualIncrement - linearPart;
+      const deltaNorm = Math.hypot(delta.x, delta.y);
+      const normalizedRemainder = deltaNorm > 1e-9 ? remainder / deltaNorm : 0;
+      const differentiable = Number.isFinite(fx) && Number.isFinite(fy);
+
+      els.readout.innerHTML = `
+        <div><strong>a</strong> = (${fmt(a.x)}, ${fmt(a.y)}), <strong>f(a)</strong> = ${fmt(z0)}</div>
+        <div><strong>f_x(a)</strong> = ${fmt(fx)}, <strong>f_y(a)</strong> = ${fmt(fy)}</div>
+        <div><strong>실제 증가량 Δf</strong> = ${fmt(actualIncrement)}</div>
+        <div><strong>선형 부분</strong> f_x(a)Δx + f_y(a)Δy = ${fmt(linearPart)}</div>
+        <div><strong>오차</strong> = Δf - [f_x(a)Δx + f_y(a)Δy] = ${fmt(remainder)}</div>
+        <div><strong>오차 / ||Δ||</strong> = ${fmt(normalizedRemainder)}</div>
+      `;
+
+      els.interpretation.innerHTML = differentiable
+        ? `
+          <strong>해설</strong><br />
+          (1) <em>y = ${fmt(a.y)}</em> 절단면에서는 곡선이 점 <em>a</em> 근처에서 기울기 <strong>${fmt(fx)}</strong>인 접선으로 근사됩니다.<br />
+          (2) <em>x = ${fmt(a.x)}</em> 절단면에서는 곡선이 점 <em>a</em> 근처에서 기울기 <strong>${fmt(fy)}</strong>인 접선으로 근사됩니다.<br />
+          두 접선 정보가 함께 모여 하나의 접평면을 만들고, 그 접평면이 점 근처에서 함수 전체를 선형적으로 근사합니다.<br /><br />
+          ${preset.explain}
+        `
+        : `
+          <span class="warn">주의</span><br />
+          현재 선택한 점에서는 편미분값이 하나의 안정된 접평면을 만들지 못합니다. 특히 원점 부근의 뾰족점에서는
+          절단면의 접선이 매끈하게 이어지지 않아 “하나의 선형근사”로 설명하기 어렵습니다.<br /><br />
+          ${preset.explain}
+        `;
+
+      const canvas = els.mainCanvas;
+      const ctx = canvas.getContext("2d");
+      const ratio = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      canvas.width = Math.round(rect.width * ratio);
+      canvas.height = Math.round(rect.height * ratio);
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      ctx.clearRect(0, 0, rect.width, rect.height);
+
+      const zRange = computeZRange(preset.fn);
+      const project = makeProjector(rect.width, rect.height, zRange);
+
+      drawGridSurface(ctx, preset.fn, project);
+      drawAxes3D(ctx, project, zRange);
+
+      if (differentiable) {
+        const planeFn = (u, v) => z0 + fx * u + fy * v;
+        const shiftedPlane = (x, y) => planeFn(x - a.x, y - a.y);
+        drawPlanePatch(ctx, project, shiftedPlane, a, planeSize);
+
+        drawCurve3D(
+          ctx,
+          (t) => ({ x: t, y: a.y, z: preset.fn(t, a.y) }),
+          project,
+          "#698f3f"
+        );
+        drawCurve3D(
+          ctx,
+          (t) => ({ x: a.x, y: t, z: preset.fn(a.x, t) }),
+          project,
+          "#15616d"
+        );
+
+        drawCurve3D(
+          ctx,
+          (t) => ({ x: t, y: a.y, z: shiftedPlane(t, a.y) }),
+          project,
+          "rgba(105, 143, 63, 0.55)",
+          2
+        );
+        drawCurve3D(
+          ctx,
+          (t) => ({ x: a.x, y: t, z: shiftedPlane(a.x, t) }),
+          project,
+          "rgba(21, 97, 109, 0.55)",
+          2
+        );
+
+        const bActual = { x: a.x + delta.x, y: a.y + delta.y, z: preset.fn(a.x + delta.x, a.y + delta.y) };
+        const bLinear = {
+          x: a.x + delta.x,
+          y: a.y + delta.y,
+          z: shiftedPlane(a.x + delta.x, a.y + delta.y),
+        };
+        const pActual = drawPoint(ctx, project, { x: a.x, y: a.y, z: z0 }, "#c95f32", "A");
+        const pMoved = drawPoint(ctx, project, bActual, "#8f2d56", "A + Δ");
+        const pLinear = drawPoint(ctx, project, bLinear, "#15616d", "L(A + Δ)");
+        drawSegment(ctx, pMoved, pLinear, "rgba(143, 45, 86, 0.55)", [6, 5]);
+        drawSegment(ctx, pActual, pMoved, "rgba(201, 95, 50, 0.35)", [3, 4]);
+      } else {
+        drawCurve3D(
+          ctx,
+          (t) => ({ x: t, y: a.y, z: preset.fn(t, a.y) }),
+          project,
+          "#698f3f"
+        );
+        drawCurve3D(
+          ctx,
+          (t) => ({ x: a.x, y: t, z: preset.fn(a.x, t) }),
+          project,
+          "#15616d"
+        );
+        drawPoint(ctx, project, { x: a.x, y: a.y, z: z0 }, "#8f2d56", "A");
+      }
+
+      drawSection(els.xSectionCanvas, preset, a.y, "x", a, delta.x);
+      drawSection(els.ySectionCanvas, preset, a.x, "y", a, delta.y);
+    }
+
+    [els.functionSelect, els.ax, els.ay, els.dx, els.dy, els.planeSize].forEach((el) => {
+      el.addEventListener("input", render);
+      el.addEventListener("change", render);
+    });
+
+    window.addEventListener("resize", render);
+    render();
+  </script>
+</body>
+</html>
